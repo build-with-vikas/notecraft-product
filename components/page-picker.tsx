@@ -6,7 +6,7 @@ import { compressPages, openPdfForRendering, parsePageSelection } from '@/lib/pd
 const MAX_THUMBS = 400
 
 /** Thumbnail grid of a PDF. Clicking a page adds or removes it from the ranges. */
-export function PagePicker({ file, ranges, onChange, onPageCount }: { file: File; ranges: string[]; onChange: (ranges: string[]) => void; onPageCount?: (count: number) => void }) {
+export function PagePicker({ file, ranges, onChange, onPageCount, label = 'Pick the taught pages' }: { file: File; ranges: string[]; onChange: (ranges: string[]) => void; onPageCount?: (count: number) => void; label?: string }) {
   const [thumbs, setThumbs] = useState<string[]>([])
   const [pageCount, setPageCount] = useState(0)
   const [failed, setFailed] = useState(false)
@@ -61,7 +61,7 @@ export function PagePicker({ file, ranges, onChange, onPageCount }: { file: File
 
   return <div className="page-picker">
     <div className="picker-head">
-      <span><b>Pick the taught pages</b> · click to select, click again to remove</span>
+      <span><b>{label}</b> · click to select, click again to remove</span>
       <span className="picker-actions">
         <em>{selectedCount} of {pageCount} selected</em>
         <button type="button" onClick={() => onChange(compressPages(Array.from({ length: pageCount }, (_, index) => index)))}>All</button>

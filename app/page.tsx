@@ -2,20 +2,23 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import JSZip from 'jszip'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, Download, Eye, FileImage, FileMinus2, FilePlus2, FileStack, Layers3, Menu, Play, RefreshCw, Scissors, Sparkles, Upload, X } from 'lucide-react'
-import { type Asset, type StepId, UserError, friendlyError, kindOf, parsePageSelection, runWorkflow, stepOrder, steps, validatePipeline } from '@/lib/pdf-tools'
+import { ArrowDown, ArrowLeft, Hash, RotateCw, Trash2, ArrowRight, ArrowUp, Check, ChevronDown, Download, Eye, FileImage, FileMinus2, FilePlus2, FileStack, Layers3, Menu, Play, RefreshCw, Scissors, Sparkles, Upload, X } from 'lucide-react'
+import { type Asset, type NumberStyle, type Rotation, type StepId, UserError, friendlyError, kindOf, parsePageSelection, runWorkflow, stepOrder, steps, validatePipeline } from '@/lib/pdf-tools'
 import { PagePicker, RangeEditor } from '@/components/page-picker'
 
-type Tool = 'merge' | 'split' | 'extract' | 'jpg' | 'image-pdf' | 'pptx' | 'pipeline'
+type Tool = 'merge' | 'split' | 'extract' | 'delete' | 'rotate' | 'numbers' | 'jpg' | 'image-pdf' | 'pptx' | 'pipeline'
 
 const tools: { id: Tool; label: string; eyebrow: string; description: string; icon: typeof Layers3; color: string }[] = [
   { id: 'merge', label: 'Merge PDFs', eyebrow: '01', description: 'Combine files into one ordered document.', icon: Layers3, color: '#5b6fa8' },
   { id: 'split', label: 'Split PDF', eyebrow: '02', description: 'Split by page ranges, or into single pages.', icon: Scissors, color: '#c97963' },
   { id: 'extract', label: 'Extract pages', eyebrow: '03', description: 'Keep only the pages you pick, in one PDF.', icon: FileMinus2, color: '#7b7898' },
-  { id: 'jpg', label: 'PDF to JPG', eyebrow: '04', description: 'Turn every page into a crisp image.', icon: FileImage, color: '#8a9bba' },
-  { id: 'image-pdf', label: 'Images to PDF', eyebrow: '05', description: 'Build a PDF from JPG, PNG or WebP files.', icon: FilePlus2, color: '#c97963' },
-  { id: 'pptx', label: 'PPTX to images', eyebrow: '06', description: 'Extract the images embedded in slides.', icon: FileStack, color: '#7b7898' },
-  { id: 'pipeline', label: 'PDF Alchemy', eyebrow: '07', description: 'Chain operations into one automated run.', icon: Sparkles, color: '#5b6fa8' },
+  { id: 'delete', label: 'Delete pages', eyebrow: '04', description: 'Remove blank or unwanted pages.', icon: Trash2, color: '#c97963' },
+  { id: 'rotate', label: 'Rotate PDF', eyebrow: '05', description: 'Turn sideways pages the right way up.', icon: RotateCw, color: '#5b6fa8' },
+  { id: 'numbers', label: 'Page numbers', eyebrow: '06', description: 'Stamp a number on every page.', icon: Hash, color: '#8a9bba' },
+  { id: 'jpg', label: 'PDF to JPG', eyebrow: '07', description: 'Turn every page into a crisp image.', icon: FileImage, color: '#8a9bba' },
+  { id: 'image-pdf', label: 'Images to PDF', eyebrow: '08', description: 'Build a PDF from JPG, PNG or WebP files.', icon: FilePlus2, color: '#c97963' },
+  { id: 'pptx', label: 'PPTX to images', eyebrow: '09', description: 'Extract the images embedded in slides.', icon: FileStack, color: '#7b7898' },
+  { id: 'pipeline', label: 'PDF Alchemy', eyebrow: '10', description: 'Chain operations into one automated run.', icon: Sparkles, color: '#5b6fa8' },
 ]
 
 const presets: { label: string; hint: string; steps: StepId[] }[] = [
@@ -56,6 +59,8 @@ export default function Page() {
   const [alchemyRanges, setAlchemyRanges] = useState(['1-3'])
   const [toolRanges, setToolRanges] = useState([''])
   const [jpgWidth, setJpgWidth] = useState(1600)
+  const [rotation, setRotation] = useState<Rotation>(90)
+  const [numberStyle, setNumberStyle] = useState<NumberStyle>({ position: 'center', format: 'plain' })
   const [dragOver, setDragOver] = useState(false)
   const [pdfPages, setPdfPages] = useState(0)
   const [preview, setPreview] = useState<number | null>(null)
@@ -75,10 +80,10 @@ export default function Page() {
   const runSteps: StepId[] = tool === 'pipeline' ? pipeline : [tool]
   const inputKind = steps[runSteps[0]]?.input ?? 'pdf'
   const pipelineProblem = tool === 'pipeline' ? validatePipeline(pipeline) : ''
-  const usesRanges = runSteps.includes('split') || runSteps.includes('extract')
+  const usesRanges = runSteps.some((step) => step === 'split' || step === 'extract' || step === 'delete') || tool === 'rotate'
   const ranges = tool === 'pipeline' ? alchemyRanges : toolRanges
   const setRanges = tool === 'pipeline' ? setAlchemyRanges : setToolRanges
-  const singleFile = tool === 'split' || tool === 'extract' || tool === 'jpg'
+  const singleFile = tool === 'split' || tool === 'extract' || tool === 'delete' || tool === 'rotate' || tool === 'numbers' || tool === 'jpg'
   const reorderable = files.length > 1 && (tool === 'merge' || tool === 'image-pdf' || tool === 'pipeline')
   const firstPdf = files.find((file) => kindOf(file) === 'pdf')
   const accepted = inputKind === 'image' ? 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp' : inputKind === 'pptx' ? '.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation' : '.pdf,application/pdf'
@@ -174,6 +179,9 @@ export default function Page() {
         ranges,
         emptyRanges: tool === 'split' ? 'every-page' : 'error',
         jpgWidth,
+        rotation,
+        rotateRanges: tool === 'rotate' ? toolRanges : [],
+        numbers: numberStyle,
         onProgress: (percent, index) => { setProgress(percent); setStepIndex(index) },
       })
       setResults(created)
@@ -199,8 +207,11 @@ export default function Page() {
   useEffect(() => { setPdfPages(0) }, [firstPdf])
   const selectedCount = useMemo(() => pdfPages ? new Set(ranges.flatMap((range) => parsePageSelection(range, pdfPages))).size : 0, [ranges, pdfPages])
   const imageResults = results.filter((result) => result.kind === 'image')
-  const rangeTitle = runSteps.includes('split') ? (tool === 'split' ? 'Page ranges (optional)' : 'Split into ranges') : 'Pages to keep'
-  const rangeHint = tool === 'split' ? 'Each range becomes its own PDF. Leave empty to split every page into a separate PDF.' : runSteps.includes('split') ? `Each range becomes one PDF${runSteps.includes('merge') ? ', and the merge step combines them in this order' : ''}.` : 'Every page in these ranges is kept, in page order, in a single PDF.'
+  const rangeTitle = tool === 'delete' ? 'Pages to delete' : tool === 'rotate' ? 'Pages to rotate (optional)' : runSteps.includes('split') ? (tool === 'split' ? 'Page ranges (optional)' : 'Split into ranges') : 'Pages to keep'
+  const rangeHint = tool === 'delete' ? 'These pages are removed. Every other page is kept, in order.' : tool === 'rotate' ? 'Leave empty to rotate every page, or pick just the sideways ones.' : tool === 'split' ? 'Each range becomes its own PDF. Leave empty to split every page into a separate PDF.' : runSteps.includes('split') ? `Each range becomes one PDF${runSteps.includes('merge') ? ', and the merge step combines them in this order' : ''}.` : 'Every page in these ranges is kept, in page order, in a single PDF.'
+  const blocks = [tool === 'pipeline' && 'workflow', 'files', usesRanges && 'pages', runSteps.includes('rotate') && 'rotate', runSteps.includes('numbers') && 'numbers', runSteps.includes('jpg') && 'jpg'].filter(Boolean) as string[]
+  const blockNo = (name: string) => blocks.indexOf(name) + 1
+  const pickerLabel = tool === 'delete' ? 'Pick the pages to delete' : tool === 'rotate' ? 'Pick the pages to rotate' : 'Pick the taught pages'
 
   return <main className={`nc-shell mode-${mode}`} style={{ '--scroll-progress': scrollProgress, '--hero-progress': heroProgress, '--pointer-x': pointer.x, '--pointer-y': pointer.y } as React.CSSProperties}>
     <style dangerouslySetInnerHTML={{ __html: ncxStyles }} />
@@ -213,7 +224,7 @@ export default function Page() {
         <header className="wb-head"><div><span className="workbench-number">{active.eyebrow} / {active.label}</span><h3>{active.label}</h3><p>{active.description}</p></div><span className="local-badge"><Check size={12} /> Processed locally · nothing uploaded</span></header>
 
         {tool === 'pipeline' && <div className="wb-block">
-          <div className="wb-block-head"><span className="wb-num">1</span><h4>Workflow</h4><small>{pipeline.length} step{pipeline.length === 1 ? '' : 's'} · runs top to bottom</small></div>
+          <div className="wb-block-head"><span className="wb-num">{blockNo('workflow')}</span><h4>Workflow</h4><small>{pipeline.length} step{pipeline.length === 1 ? '' : 's'} · runs top to bottom</small></div>
           <div className="pipeline-presets">{presets.map((preset) => { const on = preset.steps.join() === pipeline.join(); return <button type="button" key={preset.label} className={on ? 'active' : ''} aria-pressed={on} onClick={() => changePipeline(preset.steps)}><b>{preset.label}</b><small>{preset.hint}</small></button> })}</div>
           <div className="flow">{pipeline.map((step, index) => <Fragment key={`${step}-${index}`}>{index > 0 && <ArrowRight size={14} className="flow-arrow" aria-hidden="true" />}<div className="flow-step"><b>{String(index + 1).padStart(2, '0')}</b><span>{steps[step].label}<small>{steps[step].input === 'pptx' ? 'PPTX' : steps[step].input === 'image' ? 'Images' : 'PDF'} → {steps[step].output === 'image' ? 'Images' : 'PDF'}</small></span><span className="step-tools"><button type="button" disabled={index === 0} onClick={() => moveStep(index, -1)} aria-label={`Move ${steps[step].label} earlier`}><ArrowLeft size={12} /></button><button type="button" disabled={index === pipeline.length - 1} onClick={() => moveStep(index, 1)} aria-label={`Move ${steps[step].label} later`}><ArrowRight size={12} /></button><button type="button" onClick={() => changePipeline(pipeline.filter((_, stepIndex) => stepIndex !== index))} aria-label={`Remove ${steps[step].label}`}><X size={12} /></button></span></div></Fragment>)}{!pipeline.length && <p className="pipeline-empty">No steps yet. Pick a preset or add a step.</p>}</div>
           {pipelineProblem && pipeline.length > 0 && <p className="pipeline-warning" role="alert">{pipelineProblem}</p>}
@@ -221,20 +232,33 @@ export default function Page() {
         </div>}
 
         <div className="wb-block">
-          <div className="wb-block-head"><span className="wb-num">{tool === 'pipeline' ? 2 : 1}</span><h4>{singleFile ? 'Your file' : 'Your files'}</h4><small>{files.length ? `${files.length} file${files.length > 1 ? 's' : ''} · ${mb(totalSize)}${reorderable ? ' · arrows set the order' : ''}` : inputKind === 'image' ? 'JPG, PNG or WebP' : inputKind === 'pptx' ? 'PowerPoint (.pptx)' : 'PDF'}</small></div>
+          <div className="wb-block-head"><span className="wb-num">{blockNo('files')}</span><h4>{singleFile ? 'Your file' : 'Your files'}</h4><small>{files.length ? `${files.length} file${files.length > 1 ? 's' : ''} · ${mb(totalSize)}${reorderable ? ' · arrows set the order' : ''}` : inputKind === 'image' ? 'JPG, PNG or WebP' : inputKind === 'pptx' ? 'PowerPoint (.pptx)' : 'PDF'}</small></div>
           <div className={`nc-dropzone${dragOver ? ' over' : ''}${files.length ? ' compact' : ''}`} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); inputRef.current?.click() } }} onClick={() => inputRef.current?.click()} onDragOver={(event) => { event.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={(event) => { event.preventDefault(); setDragOver(false); addFiles(event.dataTransfer.files) }}><input ref={inputRef} type="file" hidden multiple={!singleFile} accept={accepted} onChange={(event) => { addFiles(event.target.files); event.target.value = '' }} /><div className="drop-icon"><Upload size={20} /></div><div><h4>{files.length ? (singleFile ? 'Drop another file to replace' : 'Drop more files to add') : 'Drop your file here'}</h4><p>or click to browse · {inputKind === 'image' ? 'JPG, PNG, WebP' : inputKind === 'pptx' ? 'PPTX' : 'PDF'}{singleFile ? ' · one file' : ' · multiple files'} · up to 500 MB</p></div></div>
           {files.length > 0 && <div className="file-list">{files.map((file, index) => <div className="file-row" key={`${file.name}-${file.size}-${index}`}>{reorderable && <span className="file-order">{index + 1}</span>}<span className="file-type">{file.name.split('.').pop()?.toUpperCase()}</span><span className="file-name">{file.name}</span><span className="file-size">{mb(file.size)}</span>{reorderable && <><button disabled={index === 0} onClick={() => moveFile(index, -1)} aria-label={`Move ${file.name} up`}><ArrowUp size={14} /></button><button disabled={index === files.length - 1} onClick={() => moveFile(index, 1)} aria-label={`Move ${file.name} down`}><ArrowDown size={14} /></button></>}<button onClick={() => { setFiles(files.filter((_, itemIndex) => itemIndex !== index)); setResults([]) }} aria-label={`Remove ${file.name}`}><X size={15} /></button></div>)}</div>}
         </div>
 
         {usesRanges && <div className="wb-block">
-          <div className="wb-block-head"><span className="wb-num">{tool === 'pipeline' ? 3 : 2}</span><h4>{rangeTitle}</h4><small>{pdfPages ? `${selectedCount} of ${pdfPages} pages selected` : rangeHint.split('.')[0]}</small></div>
+          <div className="wb-block-head"><span className="wb-num">{blockNo('pages')}</span><h4>{rangeTitle}</h4><small>{pdfPages ? `${selectedCount} of ${pdfPages} pages selected` : rangeHint.split('.')[0]}</small></div>
           <RangeEditor ranges={ranges} onChange={(next) => { setRanges(next); setResults([]) }} hint={rangeHint} />
-          {firstPdf && <PagePicker file={firstPdf} ranges={ranges} onChange={(next) => { setRanges(next); setResults([]) }} onPageCount={setPdfPages} />}
+          {firstPdf && <PagePicker file={firstPdf} ranges={ranges} onChange={(next) => { setRanges(next); setResults([]) }} onPageCount={setPdfPages} label={pickerLabel} />}
           {firstPdf && files.length > 1 && <p className="picker-note">The ranges apply to every PDF. The preview shows the first one.</p>}
         </div>}
 
+        {runSteps.includes('rotate') && <div className="wb-block">
+          <div className="wb-block-head"><span className="wb-num">{blockNo('rotate')}</span><h4>Rotation</h4><small>{tool === 'pipeline' ? 'Applies to every page at this step' : 'Lossless · the page content is not re-rendered'}</small></div>
+          <div className="width-picker" role="radiogroup" aria-label="Rotation">{([[90, '90° right', 'Clockwise'], [180, '180°', 'Upside down'], [270, '90° left', 'Anticlockwise']] as const).map(([value, label, hint]) => <button type="button" role="radio" aria-checked={rotation === value} key={value} className={rotation === value ? 'active' : ''} onClick={() => { setRotation(value); setResults([]) }}>{label}<small>{hint}</small></button>)}</div>
+        </div>}
+
+        {runSteps.includes('numbers') && <div className="wb-block">
+          <div className="wb-block-head"><span className="wb-num">{blockNo('numbers')}</span><h4>Numbering</h4><small>Placed upright, even on rotated pages</small></div>
+          <div className="option-row">
+            <div className="width-picker" role="radiogroup" aria-label="Number format">{([['plain', '1, 2, 3', 'Number only'], ['page-of', 'Page 1 of N', 'With total']] as const).map(([value, label, hint]) => <button type="button" role="radio" aria-checked={numberStyle.format === value} key={value} className={numberStyle.format === value ? 'active' : ''} onClick={() => { setNumberStyle({ ...numberStyle, format: value }); setResults([]) }}>{label}<small>{hint}</small></button>)}</div>
+            <div className="width-picker" role="radiogroup" aria-label="Number position">{([['center', 'Bottom centre', 'Middle of the footer'], ['right', 'Bottom right', 'Corner']] as const).map(([value, label, hint]) => <button type="button" role="radio" aria-checked={numberStyle.position === value} key={value} className={numberStyle.position === value ? 'active' : ''} onClick={() => { setNumberStyle({ ...numberStyle, position: value }); setResults([]) }}>{label}<small>{hint}</small></button>)}</div>
+          </div>
+        </div>}
+
         {runSteps.includes('jpg') && <div className="wb-block">
-          <div className="wb-block-head"><span className="wb-num">{(tool === 'pipeline' ? 3 : 2) + (usesRanges ? 1 : 0)}</span><h4>Output</h4><small>JPG quality 92% · white background</small></div>
+          <div className="wb-block-head"><span className="wb-num">{blockNo('jpg')}</span><h4>Output</h4><small>JPG quality 92% · white background</small></div>
           <div className="width-picker" role="radiogroup" aria-label="JPG size">{widths.map((item) => <button type="button" role="radio" aria-checked={jpgWidth === item.value} key={item.value} className={jpgWidth === item.value ? 'active' : ''} onClick={() => { setJpgWidth(item.value); setResults([]) }}>{item.label}<small>{item.hint} wide</small></button>)}</div>
         </div>}
 

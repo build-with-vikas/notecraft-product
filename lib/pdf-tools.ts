@@ -1,4 +1,4 @@
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib'
 import JSZip from 'jszip'
 
 export type AssetKind = 'pdf' | 'image' | 'pptx'
@@ -6,7 +6,7 @@ export type AssetKind = 'pdf' | 'image' | 'pptx'
 /** A file moving through NoteCraft. `sourcePages` remembers original (1-based) page numbers across split/merge. */
 export type Asset = { name: string; blob: Blob; kind: AssetKind; meta: string; origin: string; sourcePages?: number[]; width?: number; height?: number }
 
-export type StepId = 'split' | 'extract' | 'merge' | 'jpg' | 'image-pdf' | 'pptx'
+export type StepId = 'split' | 'extract' | 'delete' | 'merge' | 'rotate' | 'numbers' | 'jpg' | 'image-pdf' | 'pptx'
 
 export const steps: Record<StepId, { label: string; group: string; input: AssetKind; output: AssetKind; live: string }> = {
   split: { label: 'Split PDF', group: 'Organize', input: 'pdf', output: 'pdf', live: 'Splitting your selected page ranges' },
@@ -15,9 +15,12 @@ export const steps: Record<StepId, { label: string; group: string; input: AssetK
   jpg: { label: 'Convert to JPG', group: 'Convert', input: 'pdf', output: 'image', live: 'Converting pages into JPGs' },
   'image-pdf': { label: 'Images to PDF', group: 'Convert', input: 'image', output: 'pdf', live: 'Building a PDF from your images' },
   pptx: { label: 'PPTX images', group: 'Convert', input: 'pptx', output: 'image', live: 'Extracting images from the slides' },
+  delete: { label: 'Delete pages', group: 'Organize', input: 'pdf', output: 'pdf', live: 'Removing the selected pages' },
+  rotate: { label: 'Rotate pages', group: 'Edit', input: 'pdf', output: 'pdf', live: 'Rotating pages' },
+  numbers: { label: 'Page numbers', group: 'Edit', input: 'pdf', output: 'pdf', live: 'Adding page numbers' },
 }
 
-export const stepOrder: StepId[] = ['split', 'extract', 'merge', 'jpg', 'image-pdf', 'pptx']
+export const stepOrder: StepId[] = ['split', 'extract', 'merge', 'rotate', 'numbers', 'jpg', 'image-pdf', 'pptx']
 
 const kindNames: Record<AssetKind, string> = { pdf: 'PDFs', image: 'images', pptx: 'a PPTX file' }
 
@@ -131,7 +134,30 @@ function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality?: number)
   return new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new UserError('The browser ran out of memory while encoding an image. Try a smaller image width.')), type, quality))
 }
 
-type Options = { ranges: string[]; emptyRanges: 'every-page' | 'error'; jpgWidth: number; onProgress: (fraction: number) => void }
+export type Rotation = 90 | 180 | 270
+export type NumberStyle = { position: 'center' | 'right'; format: 'plain' | 'page-of' }
+
+type Options = { ranges: string[]; emptyRanges: 'every-page' | 'error'; jpgWidth: number; rotation?: Rotation; rotateRanges?: string[]; numbers?: NumberStyle; onProgress: (fraction: number) => void }
+
+const normalise = (angle: number) => ((Math.round(angle / 90) * 90) % 360 + 360) % 360
+
+/** Draws text so it reads upright along the *visual* bottom edge, whatever the page's /Rotate value. */
+function drawUprightFooter(page: import('pdf-lib').PDFPage, text: string, font: import('pdf-lib').PDFFont, position: 'center' | 'right') {
+  const box = page.getCropBox()
+  const rotation = normalise(page.getRotation().angle)
+  const sideways = rotation === 90 || rotation === 270
+  const visualWidth = sideways ? box.height : box.width
+  const visualHeight = sideways ? box.width : box.height
+  const size = Math.max(8, Math.min(14, Math.min(visualWidth, visualHeight) * 0.018))
+  const textWidth = font.widthOfTextAtSize(text, size)
+  const margin = Math.max(14, visualHeight * 0.025)
+  const vx = position === 'center' ? (visualWidth - textWidth) / 2 : visualWidth - textWidth - margin * 1.4
+  const vy = margin
+  // Map a point from the displayed (rotated) page back into the page's own coordinate space.
+  const w = box.width, h = box.height
+  const [x, y] = rotation === 90 ? [w - vy, vx] : rotation === 180 ? [w - vx, h - vy] : rotation === 270 ? [vy, h - vx] : [vx, vy]
+  page.drawText(text, { x: box.x + x, y: box.y + y, size, font, color: rgb(0.22, 0.24, 0.3), rotate: degrees(rotation) })
+}
 
 async function runStep(step: StepId, input: Asset[], options: Options): Promise<Asset[]> {
   const wrong = input.find((asset) => asset.kind !== steps[step].input)
@@ -158,6 +184,44 @@ async function runStep(step: StepId, input: Asset[], options: Options): Promise<
         out.push({ name, blob: await pickPages(source, groups[groupIndex]), kind: 'pdf', origin: asset.origin, sourcePages: pages, meta: `${pages.length} page${pages.length === 1 ? '' : 's'} · ${pages.length === 1 ? 'page' : 'pages'} ${describe(pages)}` })
         options.onProgress((fileIndex + (groupIndex + 1) / groups.length) / input.length)
       }
+    }
+  } else if (step === 'delete') {
+    for (let fileIndex = 0; fileIndex < input.length; fileIndex++) {
+      const asset = input[fileIndex]
+      const source = await loadPdf(asset)
+      const count = source.getPageCount()
+      const original = sourcePagesOf(asset, count)
+      const remove = new Set(rangeGroups(options.ranges, count).flat())
+      if (!remove.size) throw new UserError('Pick the pages to delete, or type their page numbers.')
+      const keep = source.getPageIndices().filter((index) => !remove.has(index))
+      if (!keep.length) throw new UserError("That would delete every page. Leave at least one page.")
+      const pages = keep.map((index) => original[index])
+      out.push({ name: `${asset.origin}-trimmed.pdf`, blob: await pickPages(source, keep), kind: 'pdf', origin: asset.origin, sourcePages: pages, meta: `${keep.length} page${keep.length === 1 ? '' : 's'} kept · ${remove.size} deleted (${describe([...remove].sort((a, b) => a - b).map((index) => original[index]))})` })
+      options.onProgress((fileIndex + 1) / input.length)
+    }
+  } else if (step === 'rotate') {
+    const turn = options.rotation ?? 90
+    for (let fileIndex = 0; fileIndex < input.length; fileIndex++) {
+      const asset = input[fileIndex]
+      const doc = await loadPdf(asset)
+      const count = doc.getPageCount()
+      const chosen = new Set(rangeGroups(options.rotateRanges ?? [], count).flat())
+      const targets = chosen.size ? [...chosen] : doc.getPageIndices()
+      for (const index of targets) { const page = doc.getPage(index); page.setRotation(degrees(normalise(page.getRotation().angle + turn))) }
+      const original = sourcePagesOf(asset, count)
+      out.push({ name: `${asset.origin}-rotated.pdf`, blob: new Blob([(await doc.save()) as BlobPart], { type: 'application/pdf' }), kind: 'pdf', origin: asset.origin, sourcePages: asset.sourcePages, meta: `${targets.length === count ? `All ${count} pages` : `${targets.length} of ${count} pages (${describe(targets.sort((a, b) => a - b).map((index) => original[index]))})`} rotated ${turn === 270 ? '90° left' : turn === 180 ? '180°' : '90° right'}` })
+      options.onProgress((fileIndex + 1) / input.length)
+    }
+  } else if (step === 'numbers') {
+    const style = options.numbers ?? { position: 'center', format: 'plain' }
+    for (let fileIndex = 0; fileIndex < input.length; fileIndex++) {
+      const asset = input[fileIndex]
+      const doc = await loadPdf(asset)
+      const font = await doc.embedFont(StandardFonts.Helvetica)
+      const count = doc.getPageCount()
+      doc.getPages().forEach((page, index) => drawUprightFooter(page, style.format === 'page-of' ? `Page ${index + 1} of ${count}` : `${index + 1}`, font, style.position))
+      out.push({ name: `${asset.origin}-numbered.pdf`, blob: new Blob([(await doc.save()) as BlobPart], { type: 'application/pdf' }), kind: 'pdf', origin: asset.origin, sourcePages: asset.sourcePages, meta: `${count} pages numbered · ${style.format === 'page-of' ? '“Page 1 of N”' : '1, 2, 3…'} · bottom ${style.position}` })
+      options.onProgress((fileIndex + 1) / input.length)
     }
   } else if (step === 'merge') {
     const output = await PDFDocument.create()

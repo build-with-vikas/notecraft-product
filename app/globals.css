@@ -368,3 +368,5 @@ html { scroll-padding-top: 96px; scroll-padding-bottom: 120px; }
 .nc-why-cards article { min-height: 0; }
 .nc-why-cards strong { margin-top: 36px; }
 .nc-why h2 { font-size: clamp(40px, 4.4vw, 64px); }
+.option-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.result-thumb img { object-fit: contain; object-position: center; background: var(--surface-2); }
