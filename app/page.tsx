@@ -171,6 +171,24 @@ export default function Page() {
     observer.observe(band)
     return () => { observer.disconnect(); cancelAnimationFrame(frame) }
   }, [])
+  useEffect(() => {
+    // Cursor spotlight on cards
+    const onMove = (event: PointerEvent) => {
+      const card = (event.target as Element | null)?.closest?.('.nc-tool, .nc-why-cards article') as HTMLElement | null
+      if (!card) return
+      const box = card.getBoundingClientRect()
+      card.style.setProperty('--mx', `${event.clientX - box.left}px`); card.style.setProperty('--my', `${event.clientY - box.top}px`)
+    }
+    document.addEventListener('pointermove', onMove, { passive: true })
+    // Scroll reveals
+    const targets = Array.from(document.querySelectorAll<HTMLElement>('.nc-section-heading, .nc-why-copy, .nc-why-cards article, .nc-tool-rail .rail-group'))
+    if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return () => document.removeEventListener('pointermove', onMove)
+    targets.forEach((el, index) => { el.classList.add('rv'); el.style.setProperty('--rv-delay', `${(index % 4) * 90}ms`) })
+    const reveal = new IntersectionObserver((entries) => entries.forEach((entry) => { if (entry.isIntersecting) { entry.target.classList.add('rv-in'); reveal.unobserve(entry.target) } }), { threshold: 0.15, rootMargin: '0px 0px -40px 0px' })
+    targets.forEach((el) => reveal.observe(el))
+    return () => { document.removeEventListener('pointermove', onMove); reveal.disconnect() }
+  }, [])
+
   function setPointerVars(x: number, y: number) { shellRef.current?.style.setProperty('--pointer-x', String(x)); shellRef.current?.style.setProperty('--pointer-y', String(y)) }
   function handleHeroPointer(event: React.PointerEvent<HTMLElement>) {
     const bounds = event.currentTarget.getBoundingClientRect()
@@ -269,6 +287,9 @@ export default function Page() {
         <div className="hero-card"><div className="hero-card-head"><span>Ready to upload</span><small className="hero-time">⏱ 797 ms</small></div><div className="hero-jpgs">{[1, 2, 3, 8, 9].map((page, index) => <figure key={page}><i>{page}</i><figcaption>0{index + 1}.jpg</figcaption></figure>)}</div></div>
       </div>
     </div></section>
+    <section className="nc-tape" aria-hidden="true">
+      {[0, 1].map((row) => <div key={row} className={`tape tape-${row}`}><div className="tape-track">{[0, 1].map((copy) => <span key={copy}>{(row ? ['Convert', 'Number', 'Rotate', 'Extract', 'Split', 'Merge', 'Release'] : ['Merge', 'Split', 'Extract', 'Rotate', 'Number', 'Convert', 'Release']).map((word, index) => <Fragment key={word}>{index % 2 ? <em>{word}</em> : <b>{word}</b>}<i>✦</i></Fragment>)}</span>)}</div></div>)}
+    </section>
     <section id="studio" className="nc-studio"><div className="nc-section-heading"><div><p className="nc-kicker">The workspace</p><h2>One place for<br /><em>the full job.</em></h2></div><p>Choose a tool, add your file and download the result.</p></div><div className="nc-studio-grid">
       <aside className="nc-tool-rail">{['Workflow', 'Organize', 'Edit', 'Convert'].map((group) => <div className="rail-group" key={group}><p className="rail-label">{group}</p>{tools.filter((item) => item.eyebrow === group).map((item) => { const Icon = item.icon; return <button key={item.id} onClick={() => chooseTool(item.id)} className={`nc-tool${tool === item.id ? ' active' : ''}${item.id === 'pipeline' ? ' featured' : ''}`} aria-current={tool === item.id ? 'true' : undefined}><span className="tool-icon"><Icon size={17} /></span><span><b>{item.label}</b><small>{item.description}</small></span><ArrowRight size={15} /></button> })}</div>)}</aside>
       <section className="nc-workbench">
