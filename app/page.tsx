@@ -30,6 +30,7 @@ const widths = [{ value: 1200, label: 'Light', hint: '1200px' }, { value: 1600, 
 const tickerWords = ['MERGE', 'SPLIT', 'EXTRACT', 'CONVERT', 'ARRANGE', 'PREVIEW', 'RENDER', 'DELIVER']
 
 function download(blob: Blob, name: string) { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000) }
+const formatTime = (ms: number) => ms < 1000 ? `${Math.max(1, Math.round(ms))} ms` : ms < 60000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.floor(ms / 60000)} min ${Math.round((ms % 60000) / 1000)} s`
 const mb = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
 
 const ncxStyles = `
@@ -110,6 +111,8 @@ export default function Page() {
   const [progress, setProgress] = useState(0)
   const [stepIndex, setStepIndex] = useState(0)
   const [elapsed, setElapsed] = useState(0)
+  const [liveMs, setLiveMs] = useState(0)
+  const startedAt = useRef(0)
   const [mobileMenu, setMobileMenu] = useState(false)
   const [mode, setMode] = useState<'light' | 'dark' | 'auto' | 'neon' | 'ember' | 'mono'>('light')
   const [modeOpen, setModeOpen] = useState(false)
@@ -180,6 +183,12 @@ export default function Page() {
     return () => window.removeEventListener('keydown', onKey)
   }, [preview, results])
 
+  useEffect(() => {
+    if (!busy) return
+    const timer = window.setInterval(() => setLiveMs(performance.now() - startedAt.current), 41)
+    return () => window.clearInterval(timer)
+  }, [busy])
+
   function handleHeroPointer(event: React.PointerEvent<HTMLElement>) {
     const bounds = event.currentTarget.getBoundingClientRect()
     setPointer({ x: (event.clientX - bounds.left) / bounds.width * 2 - 1, y: (event.clientY - bounds.top) / bounds.height * 2 - 1 })
@@ -222,6 +231,7 @@ export default function Page() {
     if (pipelineProblem) { setError(pipelineProblem); return }
     setBusy(true); setError(''); setResults([]); setProgress(2); setStepIndex(0); setElapsed(0)
     const started = performance.now()
+    startedAt.current = started; setLiveMs(0)
     try {
       const created = await runWorkflow(files, runSteps, {
         ranges,
@@ -230,7 +240,7 @@ export default function Page() {
         onProgress: (percent, index) => { setProgress(percent); setStepIndex(index) },
       })
       setResults(created)
-      setElapsed((performance.now() - started) / 1000)
+      setElapsed(performance.now() - started)
       setProgress(100)
       setTimeout(() => document.getElementById('results')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60)
     } catch (cause) {
@@ -271,7 +281,7 @@ export default function Page() {
           <div className="pipeline-add"><span>ADD A STEP</span>{stepOrder.map((id) => <button type="button" key={id} onClick={() => changePipeline([...pipeline, id])}><small>{steps[id].group}</small>{steps[id].label}</button>)}</div>
         </div>}
 
-        {busy && <div className={`operation-scene operation-${runSteps[stepIndex] ?? tool}`} aria-live="polite"><div className="operation-scene-art" aria-hidden="true"><span className="scene-sheet sheet-a" /><span className="scene-sheet sheet-b" /><span className="scene-sheet sheet-c" /><span className="scene-spark" /></div><div className="operation-scene-copy"><span className="workbench-number">LIVE WORKFLOW · {progress}%</span><strong>{currentStep?.live ?? active.label}</strong><small>{tool === 'pipeline' ? `Step ${stepIndex + 1} of ${runSteps.length} · ${currentStep?.label}` : 'Processing · keep this tab open'}</small><div className="scene-progress"><i style={{ width: `${progress}%` }} /></div></div></div>}
+        {busy && <div className={`operation-scene operation-${runSteps[stepIndex] ?? tool}`} aria-live="polite"><div className="operation-scene-art" aria-hidden="true"><span className="scene-sheet sheet-a" /><span className="scene-sheet sheet-b" /><span className="scene-sheet sheet-c" /><span className="scene-spark" /></div><div className="operation-scene-copy"><span className="workbench-number">LIVE WORKFLOW · {progress}%</span><span className="live-timer" aria-label="Elapsed time">⏱ {formatTime(liveMs)}</span><strong>{currentStep?.live ?? active.label}</strong><small>{tool === 'pipeline' ? `Step ${stepIndex + 1} of ${runSteps.length} · ${currentStep?.label}` : 'Processing · keep this tab open'}</small><div className="scene-progress"><i style={{ width: `${progress}%` }} /></div></div></div>}
 
         <div className={dragOver ? 'nc-dropzone over' : 'nc-dropzone'} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); inputRef.current?.click() } }} onClick={() => inputRef.current?.click()} onDragOver={(event) => { event.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={(event) => { event.preventDefault(); setDragOver(false); addFiles(event.dataTransfer.files) }}><input ref={inputRef} type="file" hidden multiple={!singleFile} accept={accepted} onChange={(event) => { addFiles(event.target.files); event.target.value = '' }} /><div className="drop-icon"><Upload size={22} /></div><h4>{files.length ? `${files.length} file${files.length > 1 ? 's' : ''} ready${singleFile ? ' · drop another to replace' : ' · drop more to add'}` : 'Drop files here'}</h4><p>or click to browse · {inputKind === 'image' ? 'JPG, PNG, WebP' : inputKind === 'pptx' ? 'PPTX' : 'PDF'}{singleFile ? ' · one file' : ' · multiple files'}</p></div>
 
@@ -286,11 +296,12 @@ export default function Page() {
         {runSteps.includes('jpg') && <div className="width-picker"><span>JPG size</span>{widths.map((item) => <button type="button" key={item.value} className={jpgWidth === item.value ? 'active' : ''} onClick={() => { setJpgWidth(item.value); setResults([]) }}>{item.label}<small>{item.hint} wide</small></button>)}</div>}
 
         {error && <p className="nc-error" role="alert">{error}</p>}
-        <div className="workbench-actions"><button className="nc-run" disabled={busy || !files.length || !!pipelineProblem} onClick={run}>{busy ? <><RefreshCw size={15} className="spin" /> Working {progress}%</> : <><Sparkles size={15} /> Run {active.label}</>}</button>{results.length > 0 && !busy && <button className="nc-secondary" onClick={downloadAll}><Download size={15} /> {results.length > 1 ? `Download all (${results.length}) as ZIP` : 'Download'}</button>}</div>
+        <div className="workbench-actions"><button className="nc-run" disabled={busy || !files.length || !!pipelineProblem} onClick={run}>{busy ? <><RefreshCw size={15} className="spin" /> Working {progress}% · {formatTime(liveMs)}</> : <><Sparkles size={15} /> Run {active.label}</>}</button>{results.length > 0 && !busy && <button className="nc-secondary" onClick={downloadAll}><Download size={15} /> {results.length > 1 ? `Download all (${results.length}) as ZIP` : 'Download'}</button>}</div>
         {busy && <div className="progress-track"><span style={{ width: `${progress}%` }} /></div>}
 
         {results.length > 0 && <div className="result-panel" id="results">
-          <div className="result-heading"><span><Check size={16} /> Ready to download</span><small>{results.length} file{results.length > 1 ? 's' : ''} · {mb(resultSize)}{elapsed ? ` · done in ${elapsed < 10 ? elapsed.toFixed(1) : Math.round(elapsed)}s` : ''}</small></div>
+          <div className="result-heading"><span><Check size={16} /> Ready to download</span><small>{results.length} file{results.length > 1 ? 's' : ''} · {mb(resultSize)}</small></div>
+          {elapsed > 0 && <div className="run-timer"><span className="run-timer-icon" aria-hidden="true">⏱</span><div><b>{formatTime(elapsed)}</b><small>Converted from scratch, start to finish · {files.length} file{files.length > 1 ? 's' : ''} in → {results.length} file{results.length > 1 ? 's' : ''} out</small></div></div>}
           {imageResults.length > 0 && <div className="result-grid">{results.map((result, index) => result.kind === 'image' && <figure key={`${result.name}-${index}`}><button type="button" className="result-thumb" onClick={() => setPreview(index)} aria-label={`Preview ${result.name}`}><img src={resultUrls[index]} alt={result.name} loading="lazy" /><span><Eye size={14} /></span></button><figcaption><b>{result.name}</b><small>{result.meta}</small></figcaption><button type="button" className="result-download" onClick={() => download(result.blob, result.name)} aria-label={`Download ${result.name}`}><Download size={14} /></button></figure>)}</div>}
           {results.map((result, index) => result.kind !== 'image' && <div className="result-row" key={`${result.name}-${index}`}><div><b>{result.name}</b><small>{result.meta} · {mb(result.blob.size)}</small></div><button onClick={() => download(result.blob, result.name)} aria-label={`Download ${result.name}`}><Download size={16} /></button></div>)}
         </div>}
