@@ -371,36 +371,7 @@ html { scroll-padding-top: 96px; scroll-padding-bottom: 120px; }
 .option-row { display: flex; flex-wrap: wrap; gap: 12px; }
 .result-thumb img { object-fit: contain; object-position: center; background: var(--surface-2); }
 
-/* ---- Enhancement pass: one-screen hero with product preview, grouped tools ---- */
-.nc-hero { min-height: 0; }
-.nc-hero::after, .nc-hero-stage::after { display: none; }
-.nc-hero-stage { position: relative; top: 0; height: auto; min-height: calc(100vh - 76px); padding: 72px 7vw 88px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6vw; overflow: visible; }
-.nc-hero h1 { font-size: clamp(52px, 6.2vw, 100px); }
-.nc-hero .nc-kicker { color: rgba(255,255,255,.55); letter-spacing: .16em; }
-.nc-hero-sub { font-size: 17px; max-width: 500px; color: rgba(255,255,255,.7); }
-.nc-hero-actions .nc-primary { padding: 15px 22px; font-size: 14px; font-weight: 650; }
-.nc-hero-actions .nc-text-link { font-size: 14px; font-weight: 500; }
-
-.hero-demo { position: relative; display: grid; gap: 14px; max-width: 520px; justify-self: end; width: 100%; animation: rise .9s .15s ease both; }
-.hero-card { padding: 18px; border-radius: 20px; background: #fff; color: #151b26; box-shadow: 0 30px 70px -20px rgba(0,0,0,.55); }
-.hero-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 14px; font-size: 13px; font-weight: 600; }
-.hero-card-head small { color: #69717d; font-size: 12px; font-weight: 500; }
-.hero-card-head .hero-time { padding: 4px 10px; border-radius: 99px; background: #111a2b; color: #ffd98a; font-weight: 700; font-variant-numeric: tabular-nums; }
-.hero-pages { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-.hero-pages i, .hero-jpgs i { display: grid; place-items: end start; aspect-ratio: 3 / 4; padding: 5px 6px; border-radius: 7px; background: #f2f1ee; border: 1px solid rgba(21,27,38,.1); color: #9aa0aa; font-style: normal; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; background-image: repeating-linear-gradient(180deg, transparent 0 7px, rgba(21,27,38,.06) 7px 8px); }
-.hero-pages i.on { background-color: #e6ecfb; border-color: #5b6fa8; color: #fff; box-shadow: inset 0 0 0 1px #5b6fa8; }
-.hero-pages i.on { background-image: linear-gradient(#5b6fa8, #5b6fa8), repeating-linear-gradient(180deg, transparent 0 7px, rgba(91,111,168,.15) 7px 8px); background-size: 22px 16px, auto; background-position: 4px calc(100% - 4px), 0 0; background-repeat: no-repeat, repeat; }
-.hero-chips { display: flex; gap: 6px; margin-top: 14px; }
-.hero-chips b { padding: 5px 9px; border-radius: 8px; background: #c97963; color: #fff; font-size: 11px; font-weight: 700; }
-.hero-flow { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.hero-flow span { padding: 7px 14px; border-radius: 99px; border: 1px solid rgba(255,255,255,.2); color: rgba(255,255,255,.8); font-size: 12px; font-weight: 600; background: rgba(255,255,255,.05); }
-.hero-flow span + span::before { content: '→'; margin: 0 10px 0 -2px; color: rgba(255,255,255,.4); }
-.hero-flow span + span { padding-left: 10px; }
-.hero-jpgs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
-.hero-jpgs figure { margin: 0; }
-.hero-jpgs i { background-color: #fff; color: #151b26; font-size: 13px; place-items: center; border-color: rgba(21,27,38,.14); box-shadow: 0 6px 14px -6px rgba(21,27,38,.3); }
-.hero-jpgs figcaption { margin-top: 6px; color: #69717d; font-size: 10.5px; text-align: center; font-variant-numeric: tabular-nums; }
-
+/* ---- Enhancement pass: grouped tools ---- */
 /* Grouped tool rail */
 .rail-group + .rail-group { margin-top: 18px; }
 .nc-tool-rail .rail-label { margin: 0 0 6px 12px; font-size: 10.5px; color: var(--muted); opacity: .8; }
@@ -412,17 +383,13 @@ html { scroll-padding-top: 96px; scroll-padding-bottom: 120px; }
 .nc-tool.featured .tool-icon { background: linear-gradient(135deg, #2390e6, #5b6fa8); color: #fff; border: 0; }
 .mode-dark .tool-icon { background: rgba(255,255,255,.06); }
 
-@media (max-width: 900px) {
-  .nc-hero-stage { grid-template-columns: 1fr; min-height: 0; padding: 56px 6vw 64px; gap: 44px; }
-  .hero-demo { justify-self: stretch; max-width: none; }
-  .nc-hero h1 { font-size: 52px; }
-}
-@media (max-width: 560px) {
-  .nc-hero h1 { font-size: 44px; }
-  .nc-hero-sub { font-size: 15.5px; line-height: 1.6; }
-  .nc-hero-actions { flex-wrap: wrap; gap: 14px; }
-  .nc-hero-actions .nc-primary, .nc-hero-actions .nc-text-link { white-space: nowrap; }
-  .nc-hero-actions .nc-primary { padding: 13px 18px; }
-  .hero-pages { gap: 5px; } .hero-jpgs { gap: 6px; } .hero-flow span { padding: 6px 10px; font-size: 11px; }
-  .hero-flow span + span::before { margin-right: 6px; }
-}
+
+/* Hero: on scroll the stack splits into five JPGs (what PDF Alchemy does) */
+.nc-shell { --pointer-x: 0; --pointer-y: 0; --hero-progress: 0; }
+.hero-burst { position: absolute; inset: 0; pointer-events: none; z-index: 5; --p: clamp(0, calc((var(--hero-progress) - .08) * 1.6), 1); }
+.hero-burst i { --dx: calc((var(--i) - 2) * 118px); --dy: calc(170px + (var(--i) - 2) * (var(--i) - 2) * -14px); position: absolute; left: 50%; top: 50%; width: 92px; aspect-ratio: 3 / 4; display: grid; place-items: center; align-content: center; gap: 6px; border-radius: 10px; background: #fff; color: #151b26; font-style: normal; box-shadow: 0 18px 40px -12px rgba(0,0,0,.55); background-image: repeating-linear-gradient(180deg, transparent 0 9px, rgba(21,27,38,.06) 9px 10px); opacity: var(--p); transform: translate(calc(-50% + var(--dx) * var(--p)), calc(-50% + var(--dy) * var(--p))) rotate(calc((var(--i) - 2) * 7deg * var(--p) - 5deg)) scale(calc(.4 + var(--p) * .6)); transition: transform .12s linear, opacity .12s linear; }
+.hero-burst i b { font-size: 26px; font-weight: 700; line-height: 1; }
+.hero-burst i span { font-size: 11px; color: #69717d; font-variant-numeric: tabular-nums; }
+.hero-burst em { position: absolute; left: 50%; top: calc(50% + 280px); transform: translate(-50%, calc((1 - var(--p)) * 30px)); opacity: clamp(0, calc((var(--hero-progress) - .55) * 4), 1); padding: 8px 16px; border-radius: 99px; background: #111a2b; color: #ffd98a; font-style: normal; font-weight: 700; font-size: 15px; box-shadow: 0 12px 30px -10px rgba(0,0,0,.6); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 900px) { .hero-burst { display: none; } }
+@media (prefers-reduced-motion: reduce) { .hero-burst i, .hero-burst em { transition: none; } }
