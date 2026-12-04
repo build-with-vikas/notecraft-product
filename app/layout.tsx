@@ -4,6 +4,7 @@ import './globals.css'
 
 export const metadata: Metadata = {
   title: 'NoteCraft — Make every page land better',
+  icons: { icon: [{ url: '/icon-light-32x32.png', sizes: '32x32', type: 'image/png' }], apple: '/apple-icon.png' },
   description: 'Merge, split, convert, and prepare documents privately in your browser.',
   generator: 'NoteCraft',
 }
