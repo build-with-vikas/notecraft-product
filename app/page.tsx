@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import JSZip from 'jszip'
-import { ArrowDown, ArrowLeft, Hash, RotateCw, Trash2, ArrowRight, ArrowUp, Check, ChevronDown, Download, Eye, FileImage, FileMinus2, FilePlus2, FileStack, Layers3, Menu, Play, RefreshCw, Scissors, Sparkles, Upload, X } from 'lucide-react'
+import { MousePointer2, ArrowDown, ArrowLeft, Hash, RotateCw, Trash2, ArrowRight, ArrowUp, Check, ChevronDown, Download, Eye, FileImage, FileMinus2, FilePlus2, FileStack, Layers3, Menu, Play, RefreshCw, Scissors, Sparkles, Upload, X } from 'lucide-react'
 import { type Asset, type NumberStyle, type Rotation, type StepId, UserError, friendlyError, kindOf, parsePageSelection, runWorkflow, stepOrder, steps, validatePipeline } from '@/lib/pdf-tools'
 import { PagePicker, RangeEditor } from '@/components/page-picker'
 
@@ -132,9 +132,33 @@ export default function Page() {
     const band = document.querySelector('.nc-demo-band')
     if (!band) return
     if (!('IntersectionObserver' in window)) { band.classList.add('in'); return }
-    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { band.classList.add('in'); observer.disconnect() } }, { threshold: 0.25 })
+    // Self-playing demo: pick pages -> ranges -> Split/Merge/Convert -> timer -> JPGs, on an 8 s loop while visible.
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const q = (selector: string) => Array.from(band.querySelectorAll<HTMLElement>(selector))
+    const pages = q('.hero-pages i.on'), chips = q('.hero-chips b'), flow = q('.hero-flow span'), jpgs = q('.hero-jpgs figure')
+    const cursor = band.querySelector<HTMLElement>('.hero-cursor'), timer = band.querySelector<HTMLElement>('.hero-time')
+    const cycle = 8000
+    let frame = 0, start = 0
+    const at = (list: HTMLElement[], first: number, step: number, t: number) => list.forEach((el, i) => el.classList.toggle('lit', t >= first + i * step && t < 7400))
+    const tick = (now: number) => {
+      if (!start) start = now
+      const t = (now - start) % cycle
+      at(pages, 500, 450, t); at(chips, 2600, 300, t); at(flow, 3200, 400, t); at(jpgs, 4400, 150, t)
+      if (cursor) {
+        const k = Math.max(0, Math.min(pages.length - 1, Math.floor((t - 350) / 450)))
+        const target = pages[k]
+        if (target) { cursor.style.left = `${target.offsetLeft + target.offsetWidth * 0.55}px`; cursor.style.top = `${target.offsetTop + target.offsetHeight * 0.5}px` }
+        cursor.classList.toggle('show', t > 150 && t < 2900)
+      }
+      if (timer) { const p = Math.max(0, Math.min(1, (t - 3200) / 1200)); const ms = t < 7400 ? Math.round(797 * (1 - Math.pow(1 - p, 3))) : 0; timer.textContent = `⏱ ${ms} ms`; timer.classList.toggle('done', p >= 1 && t < 7400) }
+      frame = requestAnimationFrame(tick)
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) { band.classList.add('in'); if (!reduced && !frame) { band.classList.add('live'); start = 0; frame = requestAnimationFrame(tick) } }
+      else if (frame) { cancelAnimationFrame(frame); frame = 0 }
+    }, { threshold: 0.25 })
     observer.observe(band)
-    return () => observer.disconnect()
+    return () => { observer.disconnect(); cancelAnimationFrame(frame) }
   }, [])
   function setPointerVars(x: number, y: number) { shellRef.current?.style.setProperty('--pointer-x', String(x)); shellRef.current?.style.setProperty('--pointer-y', String(y)) }
   function handleHeroPointer(event: React.PointerEvent<HTMLElement>) {
@@ -227,7 +251,7 @@ export default function Page() {
     <section className="nc-demo-band" aria-label="How PDF Alchemy works"><div className="nc-demo-inner">
       <div className="nc-demo-copy"><p className="nc-kicker">PDF Alchemy</p><h2>Class notes,<br /><em>ready in one run.</em></h2><p>Pick the pages the faculty taught. NoteCraft splits, merges and converts them into JPGs for the DBMCI One app.</p><div className="nc-hero-actions"><a href="#studio" className="nc-primary" onClick={() => chooseTool('pipeline')}><Sparkles size={15} /> Open PDF Alchemy</a><a href="#studio" className="nc-text-link" onClick={() => chooseTool('merge')}>All 10 tools <ArrowDown size={14} /></a></div></div>
       <div className="hero-demo" aria-hidden="true">
-        <div className="hero-card"><div className="hero-card-head"><span>LENS (Chapter 2).pdf</span><small>12 pages</small></div><div className="hero-pages">{Array.from({ length: 12 }, (_, index) => <i key={index} className={[0, 1, 2, 7, 8].includes(index) ? 'on' : ''}>{index + 1}</i>)}</div><div className="hero-chips"><b>R1 1–3</b><b>R2 8–9</b></div></div>
+        <div className="hero-card"><div className="hero-card-head"><span>LENS (Chapter 2).pdf</span><small>12 pages</small></div><div className="hero-pages">{Array.from({ length: 12 }, (_, index) => <i key={index} className={[0, 1, 2, 7, 8].includes(index) ? 'on' : ''}>{index + 1}</i>)}<span className="hero-cursor"><MousePointer2 size={20} fill="#151b26" color="#fff" strokeWidth={1.5} /></span></div><div className="hero-chips"><b>R1 1–3</b><b>R2 8–9</b></div></div>
         <div className="hero-flow"><span>Split</span><span>Merge</span><span>Convert</span></div>
         <div className="hero-card"><div className="hero-card-head"><span>Ready to upload</span><small className="hero-time">⏱ 797 ms</small></div><div className="hero-jpgs">{[1, 2, 3, 8, 9].map((page, index) => <figure key={page}><i>{page}</i><figcaption>0{index + 1}.jpg</figcaption></figure>)}</div></div>
       </div>
