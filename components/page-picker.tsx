@@ -82,15 +82,17 @@ export function PagePicker({ file, ranges, onChange, onPageCount }: { file: File
   </div>
 }
 
-export function RangeEditor({ ranges, onChange, title, hint }: { ranges: string[]; onChange: (ranges: string[]) => void; title: string; hint: string }) {
+export function RangeEditor({ ranges, onChange, title, hint }: { ranges: string[]; onChange: (ranges: string[]) => void; title?: string; hint: string }) {
   return <div className="range-editor">
-    <label>{title}</label>
+    {title && <label>{title}</label>}
     <p>{hint}</p>
-    {ranges.map((range, index) => <div className="range-row" key={`range-${index}`}>
-      <span>{String(index + 1).padStart(2, '0')}</span>
-      <input inputMode="text" value={range} onChange={(event) => onChange(ranges.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder="e.g. 1-3" aria-label={`Page range ${index + 1}`} />
-      {ranges.length > 1 && <button type="button" onClick={() => onChange(ranges.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Remove range ${index + 1}`}>×</button>}
-    </div>)}
-    <button type="button" className="add-range" onClick={() => onChange([...ranges, ''])}>+ Add another range</button>
+    <div className="range-list">
+      {ranges.map((range, index) => <div className="range-row" key={`range-${index}`}>
+        <span>R{index + 1}</span>
+        <input inputMode="text" value={range} onChange={(event) => onChange(ranges.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} placeholder="e.g. 1-3" aria-label={`Page range ${index + 1}`} />
+        {ranges.length > 1 && <button type="button" onClick={() => onChange(ranges.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Remove range ${index + 1}`}>×</button>}
+      </div>)}
+      <button type="button" className="add-range" onClick={() => onChange([...ranges, ''])}>+ Add range</button>
+    </div>
   </div>
 }
