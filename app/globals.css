@@ -445,3 +445,23 @@ html { scroll-padding-top: 96px; scroll-padding-bottom: 120px; }
 .nc-demo-band.live .hero-jpgs figure:not(.lit) { opacity: 0; transform: translateY(18px) scale(.85); }
 .nc-demo-band .hero-time { min-width: 86px; text-align: center; transition: box-shadow .3s ease, transform .3s ease; }
 .nc-demo-band .hero-time.done { box-shadow: 0 0 0 3px rgba(255,217,138,.35), 0 0 24px rgba(255,217,138,.35); transform: scale(1.06); }
+
+/* ---- Result reveal ---- */
+.result-panel .run-timer { animation: nc-timer-in .7s cubic-bezier(.16,1,.3,1) both; }
+.result-panel .run-timer .run-timer-icon { animation: nc-tick-glow 1.2s .3s ease both; }
+@keyframes nc-timer-in { 0% { opacity: 0; transform: translateY(14px) scale(.96); } 100% { opacity: 1; transform: none; } }
+@keyframes nc-tick-glow { 0% { transform: scale(.6) rotate(-20deg); } 40% { transform: scale(1.25) rotate(8deg); filter: drop-shadow(0 0 10px rgba(255,217,138,.9)); } 100% { transform: none; } }
+.result-grid figure { animation: nc-deal .55s cubic-bezier(.16,1,.3,1) both; animation-delay: calc(.15s + var(--i, 0) * 70ms); }
+@keyframes nc-deal { 0% { opacity: 0; transform: translateY(26px) rotate(-3deg) scale(.92); } 100% { opacity: 1; transform: none; } }
+.result-heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* ---- Drop anywhere ---- */
+.nc-page-drop { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: rgba(9,15,27,.72); backdrop-filter: blur(6px); animation: nc-fade .2s ease both; }
+.nc-page-drop > div { pointer-events: none; display: grid; justify-items: center; gap: 10px; padding: 46px 64px; border: 2px dashed rgba(255,217,138,.7); border-radius: 28px; color: #fff; text-align: center; background: rgba(255,255,255,.04); animation: nc-breathe 1.6s ease-in-out infinite; }
+.nc-page-drop strong { font-size: 26px; letter-spacing: -.02em; }
+.nc-page-drop small { color: rgba(255,255,255,.6); font-size: 13px; }
+.nc-page-drop svg { color: #ffd98a; }
+@keyframes nc-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nc-breathe { 50% { transform: scale(1.03); border-color: rgba(255,217,138,1); } }
+
+@media (prefers-reduced-motion: reduce) { .result-grid figure, .result-panel .run-timer, .result-panel .run-timer .run-timer-icon, .nc-page-drop > div { animation: none; } }

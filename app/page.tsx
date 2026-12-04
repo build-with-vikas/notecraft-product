@@ -62,6 +62,8 @@ export default function Page() {
   const [rotation, setRotation] = useState<Rotation>(90)
   const [numberStyle, setNumberStyle] = useState<NumberStyle>({ position: 'center', format: 'plain' })
   const [dragOver, setDragOver] = useState(false)
+  const [pageDrag, setPageDrag] = useState(false)
+  const addFilesRef = useRef<(list: FileList | null) => void>(() => {})
   const [pdfPages, setPdfPages] = useState(0)
   const [preview, setPreview] = useState<number | null>(null)
   const active = tools.find((item) => item.id === tool)!
@@ -107,6 +109,15 @@ export default function Page() {
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('resize', onScroll)
     return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); if (frame) window.cancelAnimationFrame(frame) }
+  }, [])
+
+  useEffect(() => {
+    const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files')
+    const onEnter = (event: DragEvent) => { if (hasFiles(event)) setPageDrag(true) }
+    const onOver = (event: DragEvent) => { if (hasFiles(event)) event.preventDefault() }
+    const onDrop = (event: DragEvent) => { event.preventDefault(); setPageDrag(false) }
+    window.addEventListener('dragenter', onEnter); window.addEventListener('dragover', onOver); window.addEventListener('drop', onDrop)
+    return () => { window.removeEventListener('dragenter', onEnter); window.removeEventListener('dragover', onOver); window.removeEventListener('drop', onDrop) }
   }, [])
 
   useEffect(() => {
@@ -197,6 +208,8 @@ export default function Page() {
     setResults([])
     setFiles((current) => { if (singleFile) return [valid[0]]; const key = (file: File) => `${file.name}|${file.size}|${file.lastModified}`; const seen = new Set(current.map(key)); return [...current, ...valid.filter((file) => { const fresh = !seen.has(key(file)); seen.add(key(file)); return fresh })] })
   }
+
+  addFilesRef.current = addFiles
 
   async function run() {
     if (!files.length) { setError('Add a file to begin.'); return }
@@ -307,7 +320,7 @@ export default function Page() {
         {results.length > 0 && <div className="result-panel" id="results">
           <div className="result-heading"><span><Check size={16} /> Ready to download</span><small>{results.length} file{results.length > 1 ? 's' : ''} · {mb(resultSize)}</small></div>
           {elapsed > 0 && <div className="run-timer"><span className="run-timer-icon" aria-hidden="true">⏱</span><div><b>{formatTime(elapsed)}</b><small>Converted from scratch, start to finish · {files.length} file{files.length > 1 ? 's' : ''} in → {results.length} file{results.length > 1 ? 's' : ''} out</small></div></div>}
-          {imageResults.length > 0 && <div className="result-grid">{results.map((result, index) => result.kind === 'image' && <figure key={`${result.name}-${index}`}><button type="button" className="result-thumb" onClick={() => setPreview(index)} aria-label={`Preview ${result.name}`}><img src={resultUrls[index]} alt={result.name} loading="lazy" /><span><Eye size={14} /></span></button><figcaption><b>{result.name}</b><small>{result.meta}</small></figcaption><button type="button" className="result-download" onClick={() => download(result.blob, result.name)} aria-label={`Download ${result.name}`}><Download size={14} /></button></figure>)}</div>}
+          {imageResults.length > 0 && <div className="result-grid">{results.map((result, index) => result.kind === 'image' && <figure key={`${result.name}-${index}`} style={{ '--i': Math.min(index, 14) } as React.CSSProperties}><button type="button" className="result-thumb" onClick={() => setPreview(index)} aria-label={`Preview ${result.name}`}><img src={resultUrls[index]} alt={result.name} loading="lazy" /><span><Eye size={14} /></span></button><figcaption><b>{result.name}</b><small>{result.meta}</small></figcaption><button type="button" className="result-download" onClick={() => download(result.blob, result.name)} aria-label={`Download ${result.name}`}><Download size={14} /></button></figure>)}</div>}
           {results.map((result, index) => result.kind !== 'image' && <div className="result-row" key={`${result.name}-${index}`}><div><b>{result.name}</b><small>{result.meta} · {mb(result.blob.size)}</small></div><button onClick={() => download(result.blob, result.name)} aria-label={`Download ${result.name}`}><Download size={16} /></button></div>)}
         </div>}
 
@@ -320,6 +333,8 @@ export default function Page() {
       </section>
     </div></section>
     <section id="tools" className="nc-why"><div className="nc-why-inner"><div className="nc-why-copy"><p className="nc-kicker">Why NoteCraft</p><h2>Built for the work<br /><em>after every class.</em></h2><p>Moderators prepare class notes for the DBMCI One app every day. NoteCraft turns that repeated file shuffle into one run.</p><a className="nc-primary" href="#studio" onClick={() => chooseTool('pipeline')}>Open PDF Alchemy <ArrowRight size={14} /></a></div><div className="nc-why-cards"><article><span>01</span><strong>One run, not nine steps</strong><p>Split, merge and convert happen together. No downloading and re-uploading in between.</p></article><article><span>02</span><strong>Ten tools in one place</strong><p>Merge, split, rotate, number and convert without switching websites.</p></article><article><span>03</span><strong>Exact pages, exact order</strong><p>Pick the taught pages and get numbered JPGs in the order the app needs.</p></article></div></div></section>
+
+    {pageDrag && <div className="nc-page-drop" onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (event.currentTarget === event.target) setPageDrag(false) }} onDrop={(event) => { event.preventDefault(); event.stopPropagation(); setPageDrag(false); addFilesRef.current(event.dataTransfer.files); document.querySelector('.nc-workbench')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}><div><Upload size={30} /><strong>Drop to add to {active.label}</strong><small>{inputKind === 'image' ? 'JPG, PNG or WebP' : inputKind === 'pptx' ? 'PPTX' : 'PDF'} · anywhere on the page</small></div></div>}
 
     {preview !== null && results[preview] && <div className="nc-lightbox" role="dialog" aria-label={results[preview].name} onClick={() => setPreview(null)}><figure onClick={(event) => event.stopPropagation()}><img src={resultUrls[preview]} alt={results[preview].name} /><figcaption><span><b>{results[preview].name}</b> · {results[preview].meta}</span><span><button type="button" onClick={() => download(results[preview].blob, results[preview].name)}><Download size={14} /> Download</button><button type="button" onClick={() => setPreview(null)} aria-label="Close preview"><X size={16} /></button></span></figcaption></figure></div>}
 
