@@ -9,16 +9,16 @@ import { PagePicker, RangeEditor } from '@/components/page-picker'
 type Tool = 'merge' | 'split' | 'extract' | 'delete' | 'rotate' | 'numbers' | 'jpg' | 'image-pdf' | 'pptx' | 'pipeline'
 
 const tools: { id: Tool; label: string; eyebrow: string; description: string; icon: typeof Layers3; color: string }[] = [
-  { id: 'merge', label: 'Merge PDFs', eyebrow: '01', description: 'Combine files into one ordered document.', icon: Layers3, color: '#5b6fa8' },
-  { id: 'split', label: 'Split PDF', eyebrow: '02', description: 'Split by page ranges, or into single pages.', icon: Scissors, color: '#c97963' },
-  { id: 'extract', label: 'Extract pages', eyebrow: '03', description: 'Keep only the pages you pick, in one PDF.', icon: FileMinus2, color: '#7b7898' },
-  { id: 'delete', label: 'Delete pages', eyebrow: '04', description: 'Remove blank or unwanted pages.', icon: Trash2, color: '#c97963' },
-  { id: 'rotate', label: 'Rotate PDF', eyebrow: '05', description: 'Turn sideways pages the right way up.', icon: RotateCw, color: '#5b6fa8' },
-  { id: 'numbers', label: 'Page numbers', eyebrow: '06', description: 'Stamp a number on every page.', icon: Hash, color: '#8a9bba' },
-  { id: 'jpg', label: 'PDF to JPG', eyebrow: '07', description: 'Turn every page into a crisp image.', icon: FileImage, color: '#8a9bba' },
-  { id: 'image-pdf', label: 'Images to PDF', eyebrow: '08', description: 'Build a PDF from JPG, PNG or WebP files.', icon: FilePlus2, color: '#c97963' },
-  { id: 'pptx', label: 'PPTX to images', eyebrow: '09', description: 'Extract the images embedded in slides.', icon: FileStack, color: '#7b7898' },
-  { id: 'pipeline', label: 'PDF Alchemy', eyebrow: '10', description: 'Chain operations into one automated run.', icon: Sparkles, color: '#5b6fa8' },
+  { id: 'pipeline', label: 'PDF Alchemy', eyebrow: 'Workflow', description: 'Split, merge and convert in one run.', icon: Sparkles, color: '#5b6fa8' },
+  { id: 'merge', label: 'Merge PDFs', eyebrow: 'Organize', description: 'Combine files into one ordered document.', icon: Layers3, color: '#5b6fa8' },
+  { id: 'split', label: 'Split PDF', eyebrow: 'Organize', description: 'Split by page ranges, or into single pages.', icon: Scissors, color: '#c97963' },
+  { id: 'extract', label: 'Extract pages', eyebrow: 'Organize', description: 'Keep only the pages you pick, in one PDF.', icon: FileMinus2, color: '#7b7898' },
+  { id: 'delete', label: 'Delete pages', eyebrow: 'Organize', description: 'Remove blank or unwanted pages.', icon: Trash2, color: '#c97963' },
+  { id: 'rotate', label: 'Rotate PDF', eyebrow: 'Edit', description: 'Turn sideways pages the right way up.', icon: RotateCw, color: '#5b6fa8' },
+  { id: 'numbers', label: 'Page numbers', eyebrow: 'Edit', description: 'Stamp a number on every page.', icon: Hash, color: '#8a9bba' },
+  { id: 'jpg', label: 'PDF to JPG', eyebrow: 'Convert', description: 'Turn every page into a crisp image.', icon: FileImage, color: '#8a9bba' },
+  { id: 'image-pdf', label: 'Images to PDF', eyebrow: 'Convert', description: 'Build a PDF from JPG, PNG or WebP files.', icon: FilePlus2, color: '#c97963' },
+  { id: 'pptx', label: 'PPTX to images', eyebrow: 'Convert', description: 'Extract the images embedded in slides.', icon: FileStack, color: '#7b7898' },
 ]
 
 const presets: { label: string; hint: string; steps: StepId[] }[] = [
@@ -42,7 +42,7 @@ const ncxStyles = `
 
 export default function Page() {
   const inputRef = useRef<HTMLInputElement>(null)
-  const [tool, setTool] = useState<Tool>('merge')
+  const [tool, setTool] = useState<Tool>('pipeline')
   const [files, setFiles] = useState<File[]>([])
   const [results, setResults] = useState<Asset[]>([])
   const [error, setError] = useState('')
@@ -53,7 +53,7 @@ export default function Page() {
   const [liveMs, setLiveMs] = useState(0)
   const startedAt = useRef(0)
   const [mobileMenu, setMobileMenu] = useState(false)
-  const [mode, setMode] = useState<'light' | 'dark' | 'auto' | 'neon' | 'ember' | 'mono'>('light')
+  const [mode, setMode] = useState<'light' | 'dark' | 'auto'>('light')
   const [modeOpen, setModeOpen] = useState(false)
   const [pipeline, setPipeline] = useState<StepId[]>(['split', 'merge', 'jpg'])
   const [alchemyRanges, setAlchemyRanges] = useState(['1-3'])
@@ -72,7 +72,7 @@ export default function Page() {
       const saved = JSON.parse(localStorage.getItem('notecraft-prefs') || '{}')
       if (Array.isArray(saved.pipeline) && saved.pipeline.every((step: string) => step in steps)) setPipeline(saved.pipeline)
       if (widths.some((item) => item.value === saved.jpgWidth)) setJpgWidth(saved.jpgWidth)
-      if (['light', 'dark', 'auto', 'neon', 'ember', 'mono'].includes(saved.mode)) setMode(saved.mode)
+      if (['light', 'dark', 'auto'].includes(saved.mode)) setMode(saved.mode)
     } catch { /* ignore */ }
   }, [])
   useEffect(() => { try { localStorage.setItem('notecraft-prefs', JSON.stringify({ pipeline, jpgWidth, mode })) } catch { /* ignore */ } }, [pipeline, jpgWidth, mode])
@@ -92,18 +92,13 @@ export default function Page() {
   useEffect(() => () => resultUrls.forEach((url) => url && URL.revokeObjectURL(url)), [resultUrls])
   const resultSize = useMemo(() => results.reduce((sum, result) => sum + result.blob.size, 0), [results])
 
-  const [scrollProgress, setScrollProgress] = useState(0)
-  const [heroProgress, setHeroProgress] = useState(0)
-  const [pointer, setPointer] = useState({ x: 0, y: 0 })
-
+  const shellRef = useRef<HTMLElement>(null)
   useEffect(() => {
     let frame = 0
     const update = () => {
       frame = 0
       const max = document.documentElement.scrollHeight - window.innerHeight
-      setScrollProgress(max > 0 ? Math.min(1, window.scrollY / max) : 0)
-      const hero = document.getElementById('top')
-      if (hero) { const range = Math.max(1, hero.offsetHeight - window.innerHeight); setHeroProgress(Math.max(0, Math.min(1, (window.scrollY - hero.offsetTop) / range))) }
+      shellRef.current?.style.setProperty('--scroll-progress', String(max > 0 ? Math.min(1, window.scrollY / max) : 0))
     }
     const onScroll = () => { if (!frame) frame = window.requestAnimationFrame(update) }
     update()
@@ -131,10 +126,7 @@ export default function Page() {
     return () => window.clearInterval(timer)
   }, [busy])
 
-  function handleHeroPointer(event: React.PointerEvent<HTMLElement>) {
-    const bounds = event.currentTarget.getBoundingClientRect()
-    setPointer({ x: (event.clientX - bounds.left) / bounds.width * 2 - 1, y: (event.clientY - bounds.top) / bounds.height * 2 - 1 })
-  }
+
 
   function chooseTool(next: Tool) { setTool(next); setFiles([]); setResults([]); setError(''); setProgress(0); setToolRanges(['']) }
 
@@ -213,15 +205,22 @@ export default function Page() {
   const blockNo = (name: string) => blocks.indexOf(name) + 1
   const pickerLabel = tool === 'delete' ? 'Pick the pages to delete' : tool === 'rotate' ? 'Pick the pages to rotate' : 'Pick the taught pages'
 
-  return <main className={`nc-shell mode-${mode}`} style={{ '--scroll-progress': scrollProgress, '--hero-progress': heroProgress, '--pointer-x': pointer.x, '--pointer-y': pointer.y } as React.CSSProperties}>
+  return <main ref={shellRef} className={`nc-shell mode-${mode}`}>
     <style dangerouslySetInnerHTML={{ __html: ncxStyles }} />
     <div className="ncx-progress" aria-hidden="true"><i /></div>
-    <header className="nc-nav"><a href="#top" className="nc-brand"><img src="/dbmci-shield.png" alt="" width={22} height={25} /> NOTECRAFT <small>by DBMCI One</small></a><nav className={mobileMenu ? 'nc-navlinks open' : 'nc-navlinks'}><a href="#studio" onClick={() => setMobileMenu(false)}>Studio</a><a href="#tools" onClick={() => setMobileMenu(false)}>Why NoteCraft</a></nav><div className="mode-picker"><button className="mode-toggle" aria-expanded={modeOpen} aria-controls="mode-options" onClick={() => setModeOpen((open) => !open)}>Mode <span>{mode}</span><ChevronDown size={13} /></button>{modeOpen && <div id="mode-options" className="mode-options" role="menu">{(['light', 'dark', 'auto', 'neon', 'ember', 'mono'] as const).map((option) => <button key={option} role="menuitem" className={mode === option ? 'active' : ''} onClick={() => { setMode(option); setModeOpen(false) }}>{option}</button>)}</div>}</div><button className="nc-menu" onClick={() => setMobileMenu(!mobileMenu)} aria-label="Open navigation"><Menu size={18} /></button><a className="nc-nav-cta" href="#studio" onClick={() => chooseTool('pipeline')}>Open PDF Alchemy <ArrowRight size={14} /></a></header>
-    <section id="top" className="nc-hero" onPointerMove={handleHeroPointer} onPointerLeave={() => setPointer({ x: 0, y: 0 })}><div className="nc-hero-stage"><div className="nc-orbit orbit-one" /><div className="nc-orbit orbit-two" /><div className="nc-hero-copy"><p className="nc-kicker"><span className="nc-pulse" /> Document operations, handled with intent</p><h1>Make every page<br /><em>land better.</em></h1><p className="nc-hero-sub">Merge, split, convert, and prepare documents in one controlled workspace.</p><div className="nc-hero-actions"><a href="#studio" className="nc-primary"><Play size={15} fill="currentColor" /> Start working</a><a href="#tools" className="nc-text-link">Explore the tools <ArrowDown size={14} /></a></div></div><div className="nc-hero-stack" aria-hidden="true"><div className="paper-fragment fragment-one">01 / 08<br /><b>BRIEF</b></div><div className="paper-fragment fragment-two">INDEX<br /><b>READY</b></div><div className="stack-back" /><div className="stack-mid" /><div className="stack-front"><span>DOCUMENT<br /><b>STUDIO</b></span><div className="stack-line" /><small>READY TO WORK</small></div></div><div className="nc-scroll-cue"><span>Scroll to work</span><ArrowDown size={14} /></div></div></section>
-    <section id="studio" className="nc-studio"><div className="nc-section-heading"><div><p className="nc-kicker">The workspace</p><h2>One place for<br /><em>the full job.</em></h2></div><p>Choose an operation, add your files, and work through the document in your browser. Nothing leaves your computer.</p></div><div className="nc-studio-grid">
-      <aside className="nc-tool-rail"><p className="rail-label">Choose an operation</p>{tools.map((item) => { const Icon = item.icon; return <button key={item.id} onClick={() => chooseTool(item.id)} className={tool === item.id ? 'nc-tool active' : 'nc-tool'}><span className="tool-index" style={{ color: item.color }}>{item.eyebrow}</span><Icon size={19} /><span><b>{item.label}</b><small>{item.description}</small></span><ArrowRight size={15} /></button> })}</aside>
+    <header className="nc-nav"><a href="#top" className="nc-brand"><img src="/dbmci-shield.png" alt="" width={22} height={25} /> NOTECRAFT <small>by DBMCI One</small></a><nav className={mobileMenu ? 'nc-navlinks open' : 'nc-navlinks'}><a href="#studio" onClick={() => setMobileMenu(false)}>Studio</a><a href="#tools" onClick={() => setMobileMenu(false)}>Why NoteCraft</a></nav><div className="mode-picker"><button className="mode-toggle" aria-expanded={modeOpen} aria-controls="mode-options" onClick={() => setModeOpen((open) => !open)}>Mode <span>{mode}</span><ChevronDown size={13} /></button>{modeOpen && <div id="mode-options" className="mode-options" role="menu">{(['light', 'dark', 'auto'] as const).map((option) => <button key={option} role="menuitem" className={mode === option ? 'active' : ''} onClick={() => { setMode(option); setModeOpen(false) }}>{option}</button>)}</div>}</div><button className="nc-menu" onClick={() => setMobileMenu(!mobileMenu)} aria-label="Open navigation"><Menu size={18} /></button><a className="nc-nav-cta" href="#studio" onClick={() => chooseTool('pipeline')}>Open PDF Alchemy <ArrowRight size={14} /></a></header>
+    <section id="top" className="nc-hero"><div className="nc-hero-stage">
+      <div className="nc-hero-copy"><p className="nc-kicker">NoteCraft · DBMCI One</p><h1>Class notes,<br /><em>ready in one run.</em></h1><p className="nc-hero-sub">Pick the pages the faculty taught. NoteCraft splits, merges and converts them into JPGs for the DBMCI One app.</p><div className="nc-hero-actions"><a href="#studio" className="nc-primary" onClick={() => chooseTool('pipeline')}><Sparkles size={15} /> Open PDF Alchemy</a><a href="#studio" className="nc-text-link" onClick={() => chooseTool('merge')}>All 10 tools <ArrowDown size={14} /></a></div></div>
+      <div className="hero-demo" aria-hidden="true">
+        <div className="hero-card"><div className="hero-card-head"><span>LENS (Chapter 2).pdf</span><small>12 pages</small></div><div className="hero-pages">{Array.from({ length: 12 }, (_, index) => <i key={index} className={[0, 1, 2, 7, 8].includes(index) ? 'on' : ''}>{index + 1}</i>)}</div><div className="hero-chips"><b>R1 1–3</b><b>R2 8–9</b></div></div>
+        <div className="hero-flow"><span>Split</span><span>Merge</span><span>Convert</span></div>
+        <div className="hero-card"><div className="hero-card-head"><span>Ready to upload</span><small className="hero-time">⏱ 797 ms</small></div><div className="hero-jpgs">{[1, 2, 3, 8, 9].map((page, index) => <figure key={page}><i>{page}</i><figcaption>0{index + 1}.jpg</figcaption></figure>)}</div></div>
+      </div>
+    </div></section>
+    <section id="studio" className="nc-studio"><div className="nc-section-heading"><div><p className="nc-kicker">The workspace</p><h2>One place for<br /><em>the full job.</em></h2></div><p>Choose a tool, add your file and download the result.</p></div><div className="nc-studio-grid">
+      <aside className="nc-tool-rail">{['Workflow', 'Organize', 'Edit', 'Convert'].map((group) => <div className="rail-group" key={group}><p className="rail-label">{group}</p>{tools.filter((item) => item.eyebrow === group).map((item) => { const Icon = item.icon; return <button key={item.id} onClick={() => chooseTool(item.id)} className={`nc-tool${tool === item.id ? ' active' : ''}${item.id === 'pipeline' ? ' featured' : ''}`} aria-current={tool === item.id ? 'true' : undefined}><span className="tool-icon"><Icon size={17} /></span><span><b>{item.label}</b><small>{item.description}</small></span><ArrowRight size={15} /></button> })}</div>)}</aside>
       <section className="nc-workbench">
-        <header className="wb-head"><div><span className="workbench-number">{active.eyebrow} / {active.label}</span><h3>{active.label}</h3><p>{active.description}</p></div><span className="local-badge"><Check size={12} /> Processed locally · nothing uploaded</span></header>
+        <header className="wb-head"><div><span className="workbench-number">{active.eyebrow} / {active.label}</span><h3>{active.label}</h3><p>{active.description}</p></div></header>
 
         {tool === 'pipeline' && <div className="wb-block">
           <div className="wb-block-head"><span className="wb-num">{blockNo('workflow')}</span><h4>Workflow</h4><small>{pipeline.length} step{pipeline.length === 1 ? '' : 's'} · runs top to bottom</small></div>
@@ -264,7 +263,7 @@ export default function Page() {
 
         {error && <p className="nc-error" role="alert">{error}</p>}
 
-        {busy && <div className={`operation-scene operation-${runSteps[stepIndex] ?? tool}`} aria-live="polite"><div className="operation-scene-art" aria-hidden="true"><span className="scene-sheet sheet-a" /><span className="scene-sheet sheet-b" /><span className="scene-sheet sheet-c" /><span className="scene-spark" /></div><div className="operation-scene-copy"><span className="workbench-number">LIVE WORKFLOW · {progress}%</span><span className="live-timer" aria-label="Elapsed time">⏱ {formatTime(liveMs)}</span><strong>{currentStep?.live ?? active.label}</strong><small>{tool === 'pipeline' ? `Step ${stepIndex + 1} of ${runSteps.length} · ${currentStep?.label}` : 'Processing · keep this tab open'}</small><div className="scene-progress"><i style={{ width: `${progress}%` }} /></div></div></div>}
+        {busy && <div className={`operation-scene operation-${runSteps[stepIndex] ?? tool}`} aria-live="polite"><div className="operation-scene-art" aria-hidden="true"><span className="scene-sheet sheet-a" /><span className="scene-sheet sheet-b" /><span className="scene-sheet sheet-c" /><span className="scene-spark" /></div><div className="operation-scene-copy"><span className="workbench-number">LIVE WORKFLOW · {progress}%</span><span className="live-timer" aria-label="Elapsed time">⏱ {formatTime(liveMs)}</span><strong>{currentStep?.live ?? active.label}</strong><small>{tool === 'pipeline' ? `Step ${stepIndex + 1} of ${runSteps.length} · ${currentStep?.label}` : 'Processing'}</small><div className="scene-progress"><i style={{ width: `${progress}%` }} /></div></div></div>}
 
         {results.length > 0 && <div className="result-panel" id="results">
           <div className="result-heading"><span><Check size={16} /> Ready to download</span><small>{results.length} file{results.length > 1 ? 's' : ''} · {mb(resultSize)}</small></div>
@@ -281,7 +280,7 @@ export default function Page() {
         </div>
       </section>
     </div></section>
-    <section id="tools" className="nc-why"><div className="nc-why-inner"><div className="nc-why-copy"><p className="nc-kicker">Why NoteCraft</p><h2>Built for the work<br /><em>after every class.</em></h2><p>Moderators prepare class notes for the DBMCI One app every day. NoteCraft turns that repeated file shuffle into one run.</p><a className="nc-primary" href="#studio" onClick={() => chooseTool('pipeline')}>Open PDF Alchemy <ArrowRight size={14} /></a></div><div className="nc-why-cards"><article><span>01</span><strong>One run, not nine steps</strong><p>Split, merge and convert happen together. No downloading and re-uploading in between.</p></article><article><span>02</span><strong>Private by design</strong><p>Every file is processed inside your browser. Nothing is uploaded to a server.</p></article><article><span>03</span><strong>Exact pages, exact order</strong><p>Pick the taught pages and get numbered JPGs in the order the app needs.</p></article></div></div></section>
+    <section id="tools" className="nc-why"><div className="nc-why-inner"><div className="nc-why-copy"><p className="nc-kicker">Why NoteCraft</p><h2>Built for the work<br /><em>after every class.</em></h2><p>Moderators prepare class notes for the DBMCI One app every day. NoteCraft turns that repeated file shuffle into one run.</p><a className="nc-primary" href="#studio" onClick={() => chooseTool('pipeline')}>Open PDF Alchemy <ArrowRight size={14} /></a></div><div className="nc-why-cards"><article><span>01</span><strong>One run, not nine steps</strong><p>Split, merge and convert happen together. No downloading and re-uploading in between.</p></article><article><span>02</span><strong>Ten tools in one place</strong><p>Merge, split, rotate, number and convert without switching websites.</p></article><article><span>03</span><strong>Exact pages, exact order</strong><p>Pick the taught pages and get numbered JPGs in the order the app needs.</p></article></div></div></section>
 
     {preview !== null && results[preview] && <div className="nc-lightbox" role="dialog" aria-label={results[preview].name} onClick={() => setPreview(null)}><figure onClick={(event) => event.stopPropagation()}><img src={resultUrls[preview]} alt={results[preview].name} /><figcaption><span><b>{results[preview].name}</b> · {results[preview].meta}</span><span><button type="button" onClick={() => download(results[preview].blob, results[preview].name)}><Download size={14} /> Download</button><button type="button" onClick={() => setPreview(null)} aria-label="Close preview"><X size={16} /></button></span></figcaption></figure></div>}
 
@@ -289,11 +288,11 @@ export default function Page() {
       <div className="nc-site-footer-inner">
         <div className="nc-site-footer-brand">
           <a href="#top" aria-label="DBMCI One, back to top"><img src="/dbmci-one-logo.png" alt="DBMCI One" width={150} height={61} /></a>
-          <p>NoteCraft prepares class notes for the DBMCI One app. Files are processed in your browser and never uploaded.</p>
+          <p>NoteCraft prepares class notes for the DBMCI One app.</p>
         </div>
         <nav aria-label="Tools"><p>Tools</p><ul>{tools.map((item) => <li key={item.id}><a href="#studio" onClick={() => chooseTool(item.id)}>{item.label}</a></li>)}</ul></nav>
       </div>
-      <div className="nc-site-footer-base"><span>© 2026 DBMCI One</span><span className="nc-live"><i aria-hidden="true" />Processed locally in your browser</span></div>
+      <div className="nc-site-footer-base"><span>© 2026 DBMCI One</span></div>
     </footer>
   </main>
 }
